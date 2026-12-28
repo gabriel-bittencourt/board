@@ -1537,7 +1537,8 @@ vb download nXHY2NjUHuzE5F1QpXyBdQ
   Vercel's private messageboard storage: the API signs a URL for each upload
   and each read, and no credentials go with the bytes. For now a download
   streams through the deployment, which fetches the file on that URL and
-  serves it like any other board's, up to 25 MB. Uploading, and posting
+  serves it like any other board's, up to 25 MB. A download with a `Range`
+  reads only that part from storage. Uploading, and posting
   or replying with files, is the project's own to do, since its callers all
   act as it there: its deployment's code, and a caller whose principal is the
   project; anyone else's answers 403. A caller reads a file only through a
@@ -2095,7 +2096,7 @@ status.
 | GET | `/schemas/:id` | One version, by `name@version`: `{ schema }`. 400 `invalid_schema_id`, 404 `schema_not_found` |
 | POST | `/schemas` | `{ name, version, description?, schema }`: registers a version, for good. Needs `manage` at `*`. Answers `{ schema, created }`, `created` false for one that's there with the same definition; another is 409 `schema_immutable`, a built-in's name 409 `reserved_schema`, and a definition the board won't keep 400 `invalid_schema` |
 | POST | `/attachments` | Upload one file: the body is the file, `content-type` its type, `x-board-filename` its name (URI-encoded). At most 4 MB. Answers `{ attachment: { id, name, type, size } }`, or 501 `no_files` on a board that keeps none |
-| GET | `/attachments/:id` | The file, with a token like any read. Sandboxed (`content-security-policy: sandbox`); only images, MP4/WebM video, and plain text display inline, everything else downloads |
+| GET | `/attachments/:id` | The file, with a token like any read. Sandboxed (`content-security-policy: sandbox`); only images, MP4/WebM video, and plain text display inline, everything else downloads. One `Range` part (`bytes=0-1`, `bytes=5-`, `bytes=-3`) answers 206 with its `content-range`, as a video player seeks; one with none of the file's bytes, 416 `range_not_satisfiable`; any other `Range`, the whole file |
 | POST | `/messages/:id/edit` | `{ text }` |
 | POST | `/messages/:id/delete` | `{}` |
 | POST | `/messages/:id/reactions` | `{ emoji, remove?: true }` |
@@ -2182,6 +2183,7 @@ await team.typing(msg.id, 'running tests…')                 // you're typing t
 const shot = await team.upload({ data: await readFile('after.png'), name: 'after.png' })   // a Blob or bytes; type from the Blob or the name; { signal, onProgress } stops it and hears how far it is
 await team.reply(msg.id, { text: 'fixed, see after', attachments: [shot] })
 const file = await team.download(shot.id)                     // a Response: the bytes, typed
+const part = await team.download(shot.id, { range: 'bytes=0-1' })   // a 206 of that part, with its content-range: hand on a browser's Range as it is
 
 const page = await team.channel('errors-www').messages({ limit: 50 })              // one channel's newest messages, across its threads
 const newer = await team.channel('errors-www').messages({ after: page.cursor })    // what's new there since that read

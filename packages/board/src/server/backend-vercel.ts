@@ -24,6 +24,7 @@ import { canonicalWatchers, type SyncEntrySpec, type WatcherSpec } from './watch
 import { waitUntil } from './wait-until.ts'
 import { matchesText } from './text-fold.ts'
 import { withoutToken, type SandboxInput, type SandboxReach, type SandboxRoute } from './sandbox.ts'
+import { byteRange, contentRange, rangeHeader } from './byte-range.ts'
 
 // The `/v1/messageboard` API's shapes, as this backend reads them. `@api/messageboard-types` is
 // private to Vercel's monorepo, so these are written out: conformance catches drift.
@@ -4802,12 +4803,22 @@ export function createVercel(options: VercelOptions, environment: VercelEnvironm
       const who = whoOf(caller)
       return { attachment: fileOf(await completeUpload(who, id, signal)) }
     },
-    async attachment(caller, { id }, signal) {
+    async attachment(caller, { id, range }, signal) {
       const who = whoOf(caller)
       const found = await api<{ attachment: ApiAttachment; url: string }>(who, 'GET', await onBoard(who, `/attachments/${encodeURIComponent(id)}`), signal ? { signal } : {})
-      const response = await filesFetch(found.url, { redirect: 'error', ...(signal ? { signal } : {}) })
+      const attachment = fileOf(found.attachment)
+      // A part is read from storage alone, so a player seeking in a long video reads no more than it asks for.
+      const part = byteRange(range, attachment.size)
+      const asked = part !== null && part !== 'unsatisfiable' ? part : null
+      const response = await filesFetch(found.url, { redirect: 'error', ...(asked ? { headers: { range: rangeHeader(asked) } } : {}), ...(signal ? { signal } : {}) })
       if (!response.ok || !response.body) throw new HttpError(502, 'download_failed', `Vercel's storage answered ${response.status}`)
-      return { attachment: fileOf(found.attachment), data: response.body }
+      // Storage that answers the part says which it is; one that answers the whole file leaves board() to serve the part from it.
+      const served = response.status === 206 ? contentRange(response.headers.get('content-range')) : null
+      if (response.status === 206 && (!served || served.start !== asked?.start || served.end !== asked.end)) {
+        await response.body.cancel().catch(() => {})
+        throw new HttpError(502, 'download_failed', `Vercel's storage answered another part than ${rangeHeader(asked!)}`)
+      }
+      return { attachment, data: response.body, ...(served ? { range: { start: served.start, end: served.end } } : {}) }
     },
     async post(caller, input, signal) {
       const who = whoOf(caller)

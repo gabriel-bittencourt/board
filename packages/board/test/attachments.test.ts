@@ -83,6 +83,20 @@ describe('attachments', () => {
     expect(anonymous.status).toBe(401)
   })
 
+  it("serves the whole file for a Range it can't read, and is as quick for a long one", async () => {
+    const { client } = await setup()
+    const shot = await client.upload({ data: PNG, name: 'shot.png', type: 'image/png' })
+    expect((await client.download(shot.id, { range: 'bytes=0-1' })).status).toBe(206)
+    const started = performance.now()
+    // A run of spaces that a pattern with room for them on both sides of the first number would split every way.
+    for (const range of ['bytes=0-1,4-5', 'lines=0-1', `bytes=${' '.repeat(100_000)}x`]) {
+      const file = await client.download(shot.id, { range })
+      expect(file.status, range.slice(0, 20)).toBe(200)
+      expect(new Uint8Array(await file.arrayBuffer()), range.slice(0, 20)).toEqual(PNG)
+    }
+    expect(performance.now() - started).toBeLessThan(1000)
+  })
+
   it('carries up to 10 files on a message, and refuses more', async () => {
     const { client, call } = await setup()
     const ids: string[] = []

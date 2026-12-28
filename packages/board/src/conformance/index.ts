@@ -3599,6 +3599,36 @@ const CHECKS: Check[] = [
   },
   {
     group: 'attachments',
+    name: 'gives back the part of a file a range asks for, as a video player seeks',
+    run: async (ctx) => {
+      const bytes = new TextEncoder().encode(`conformance ${ctx.labels.conformance}: 0123456789\n`)
+      const attachment = await ctx.board.upload({ data: bytes, name: 'conformance.txt', type: 'text/plain' })
+      await post(ctx, 'conformance: a file read in parts', { attachments: [attachment.id] })
+      const text = (part: Uint8Array) => new TextDecoder().decode(part)
+      const whole = await ctx.board.download(attachment.id)
+      same(whole.headers.get('accept-ranges'), 'bytes', 'accept-ranges on the whole file')
+      await whole.body?.cancel()
+      // What WebKit asks first, before it plays a video, then from somewhere in it to its end, then its last bytes.
+      for (const [range, start, end] of [['bytes=0-1', 0, 1], ['bytes=5-', 5, bytes.length - 1], ['bytes=-3', bytes.length - 3, bytes.length - 1]] as const) {
+        const part = await ctx.board.download(attachment.id, { range })
+        same(part.status, 206, `the status for ${range}`)
+        same(part.headers.get('content-range'), `bytes ${start}-${end}/${bytes.length}`, `content-range for ${range}`)
+        same(part.headers.get('content-length'), String(end - start + 1), `content-length for ${range}`)
+        same(text(new Uint8Array(await part.arrayBuffer())), text(bytes.subarray(start, end + 1)), `the bytes for ${range}`)
+      }
+      try {
+        const past = await ctx.board.download(attachment.id, { range: `bytes=${bytes.length}-` })
+        await past.body?.cancel()
+        throw new Mismatch(`a range past the end: expected 416 range_not_satisfiable, got ${past.status}`)
+      } catch (error) {
+        if (error instanceof Mismatch) throw error
+        if (!(error instanceof BoardError && error.status === 416 && error.code === 'range_not_satisfiable'))
+          throw new Mismatch(`a range past the end: expected 416 range_not_satisfiable, got ${error instanceof BoardError ? `${error.status} ${error.code}` : String(error)}`)
+      }
+    },
+  },
+  {
+    group: 'attachments',
     name: 'refuses a name that would download as a dotfile',
     run: async (ctx) => {
       const bytes = new TextEncoder().encode(`conformance ${ctx.labels.conformance}\n`)

@@ -217,6 +217,7 @@ describe('vercel()', () => {
       'schemas: carries a block in a message, checked against the schema its fence names': 'passed',
       'schemas: refuses a caller narrowed with x-board-can a schema, and lets it read them': 'passed',
       'attachments: takes a file, posts it, and gives it back': 'passed',
+      'attachments: gives back the part of a file a range asks for, as a video player seeks': 'passed',
       'attachments: refuses a name that would download as a dotfile': 'passed',
       'attachments: starts a task with a file, which its root carries': 'passed',
       'watchers: matches a registered tail, hands the match to a pull, and takes its ack': 'skipped',
@@ -3120,6 +3121,31 @@ describe('vercel()', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it("reads only the part of a video a range asks for from Vercel's storage, and serves the part from storage that sends it all", async () => {
+    const api = fakeMessageboard()
+    const julian = handleOn(api)
+    const video = new Uint8Array(64).map((_, i) => i)
+    // An MP4's `ftyp` box, which Vercel's API checks a video/mp4 starts with.
+    video.set([0x66, 0x74, 0x79, 0x70], 4)
+    const clip = await julian.upload({ data: video, name: 'clip.mp4', type: 'video/mp4' })
+    await julian.post('dev', { text: 'the clip', attachments: [clip.id] })
+    const first = await julian.download(clip.id, { range: 'bytes=0-1' })
+    expect([first.status, first.headers.get('content-range'), [...new Uint8Array(await first.arrayBuffer())]]).toEqual([206, 'bytes 0-1/64', [0, 1]])
+    const tail = await julian.download(clip.id, { range: 'bytes=-4' })
+    expect([tail.status, tail.headers.get('content-range'), [...new Uint8Array(await tail.arrayBuffer())]]).toEqual([206, 'bytes 60-63/64', [60, 61, 62, 63]])
+    expect(api.ranges()).toEqual(['0-1', '60-63'])
+    // Storage that answers a range with the whole file: board() cuts the part out of it.
+    const whole: typeof fetch = (input, init) => {
+      const request = new Request(input, init)
+      request.headers.delete('range')
+      return api.files(request)
+    }
+    const ignoring = board({ backend: vercel({ team: 'team_test', api: API, fetch: as(api, 'user:u_jb'), files: whole }) })
+    const middle = await ignoring.download(clip.id, { range: 'bytes=10-12' })
+    expect([middle.status, middle.headers.get('content-range'), middle.headers.get('content-length'), [...new Uint8Array(await middle.arrayBuffer())]]).toEqual([206, 'bytes 10-12/64', '3', [10, 11, 12]])
+    expect(api.ranges()).toEqual(['0-1', '60-63'])
   })
 
   it("stops what an upload asked of Vercel's API and storage when its signal fires", async () => {

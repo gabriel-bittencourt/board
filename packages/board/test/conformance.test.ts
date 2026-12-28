@@ -645,6 +645,7 @@ describe('the conformance kit', () => {
       ['attachments', 'skipped', 'not kept here: this board keeps no files'],
       ['attachments', 'skipped', 'not kept here: this board keeps no files'],
       ['attachments', 'skipped', 'not kept here: this board keeps no files'],
+      ['attachments', 'skipped', 'not kept here: this board keeps no files'],
       // An import's copy of a linked message's file is a file too.
       ['sync', 'skipped', 'not kept here: this board keeps no files'],
     ])

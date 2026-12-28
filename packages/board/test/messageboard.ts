@@ -371,6 +371,8 @@ type Shared = {
   threadsLimit: boolean
   /** How many reads of a channel's feed it took: one it refused for a parameter isn't one. */
   feedReads: number
+  /** The parts storage served, `start-end`, in the order it served them. */
+  ranges: string[]
   boardFeed: boolean
   feedLast: boolean
   feedStretch: number
@@ -3661,6 +3663,7 @@ export function fakeMessageboard(
     channelPages: options.channelPages ?? false,
     threadsLimit: options.threadsLimit ?? true,
     feedReads: 0,
+    ranges: [],
     matchMessages: options.matchMessages ?? true,
     externalImports: options.externalImports ?? false,
     actorsById: options.actorsById ?? true,
@@ -3843,6 +3846,8 @@ export function fakeMessageboard(
     expireBefore: general.data.expireBefore,
     /** How many reads of a channel's feed it took, not counting any it refused for a parameter it doesn't know. */
     feedReads: () => shared.feedReads,
+    /** The parts storage served for a `Range`, `start-end`, in order. */
+    ranges: () => shared.ranges,
     /** The default board's grants, by ID, as the API keeps them. */
     grants: general.data.grants,
     /** Every schema version the team registered, by ID, as the API keeps them. */
@@ -3867,7 +3872,14 @@ export function fakeMessageboard(
         return new Response(null, { status: 200 })
       }
       const bytes = stored.get(id)
-      return bytes ? new Response(bytes) : new Response(null, { status: 404 })
+      if (!bytes) return new Response(null, { status: 404 })
+      // One part, as S3 answers a `Range`: what reads past the end is cut there, and one that starts past it is a 416.
+      const range = request.headers.get('range')?.match(/^bytes=(\d+)-(\d+)$/)
+      if (!range) return new Response(bytes)
+      const [start, end] = [Number(range[1]), Math.min(Number(range[2]), bytes.byteLength - 1)]
+      if (start >= bytes.byteLength) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${bytes.byteLength}` } })
+      shared.ranges.push(`${start}-${end}`)
+      return new Response(bytes.subarray(start, end + 1), { status: 206, headers: { 'content-range': `bytes ${start}-${end}/${bytes.byteLength}` } })
     }) as typeof fetch,
     /** The API, as `fetch` reaches it. */
     fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {

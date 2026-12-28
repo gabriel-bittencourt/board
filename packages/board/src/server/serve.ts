@@ -90,6 +90,7 @@ import { FULL_ACCESS, parseCan, type Access } from './access.ts'
 import { SYNC_ACTOR, type WriteOrigin } from './origin.ts'
 import type { WatcherContext } from './watcher.ts'
 import { VERSION } from '../version.ts'
+import { byteRange, sliceBytes } from './byte-range.ts'
 
 /** The methods whose answer is something new. */
 const CREATED = new Set<Method>(['post', 'schedule', 'createTask', 'createTasks', 'upload', 'uploadFinish'])
@@ -110,21 +111,36 @@ const INLINE = /^(image\/(png|jpeg|gif|webp|avif)|video\/(mp4|webm)|text\/plain)
 
 /**
  * The file, sandboxed: it can't run as a page on the board's origin, and only
- * types a browser can't execute display inline.
+ * types a browser can't execute display inline. With `range`, the part it asks for:
+ * a 206 a video player seeks with (WebKit plays no video without one), or a 416
+ * when none of it is there. The part comes from the backend when it read only that,
+ * and from the whole file otherwise.
  */
-function attachmentResponse({ attachment, data }: Protocol['attachment']['output']): Response {
+function attachmentResponse({ attachment, data, range: served }: Protocol['attachment']['output'], range: string | undefined): Response {
   const disposition = INLINE.test(attachment.type) ? 'inline' : 'attachment'
-  const body = data instanceof Uint8Array ? new Blob([data as Uint8Array<ArrayBuffer>]) : data
+  const headers: Record<string, string> = {
+    'content-type': attachment.type,
+    'content-disposition': `${disposition}; filename*=UTF-8''${encodeURIComponent(attachment.name)}`,
+    'content-security-policy': "sandbox; default-src 'none'",
+    'x-content-type-options': 'nosniff',
+    'accept-ranges': 'bytes',
+    // An ID's bytes never change.
+    'cache-control': 'private, max-age=31536000, immutable',
+  }
+  const part = served ?? byteRange(range, attachment.size)
+  if (part === 'unsatisfiable') {
+    if (data instanceof ReadableStream) void data.cancel().catch(() => {})
+    return Response.json(
+      { error: { code: 'range_not_satisfiable', message: `${attachment.name} is ${attachment.size} bytes, and the range asks for none of them` } },
+      { status: 416, headers: { 'content-range': `bytes */${attachment.size}`, 'accept-ranges': 'bytes' } },
+    )
+  }
+  const bytes = part === null || served ? data : sliceBytes(data, part)
+  const body = bytes instanceof Uint8Array ? new Blob([bytes as Uint8Array<ArrayBuffer>]) : bytes
+  if (part === null) return new Response(body, { headers: { ...headers, 'content-length': String(attachment.size) } })
   return new Response(body, {
-    headers: {
-      'content-type': attachment.type,
-      'content-length': String(attachment.size),
-      'content-disposition': `${disposition}; filename*=UTF-8''${encodeURIComponent(attachment.name)}`,
-      'content-security-policy': "sandbox; default-src 'none'",
-      'x-content-type-options': 'nosniff',
-      // An ID's bytes never change.
-      'cache-control': 'private, max-age=31536000, immutable',
-    },
+    status: 206,
+    headers: { ...headers, 'content-length': String(part.end - part.start + 1), 'content-range': `bytes ${part.start}-${part.end}/${attachment.size}` },
   })
 }
 
@@ -153,9 +169,12 @@ async function inputOf(name: Method, request: Request, url: URL, params: Record<
     case 'unblockTask':
     case 'reopenTask':
     case 'schema':
-    case 'attachment':
     case 'uploadFinish':
       return { id }
+    case 'attachment': {
+      const range = request.headers.get('range')
+      return range ? { id, range } : { id }
+    }
     case 'channelMessages':
       return ChannelMessagesQuery.parse(queryObject(url))
     case 'threads':
@@ -1226,7 +1245,7 @@ export async function createServe(context: BoardContext): Promise<Serve> {
       if ((target.name === 'events' || target.name === 'inboxEvents') && (request.headers.get('accept') ?? '').includes('text/event-stream'))
         return await sse(target.name, caller, input as Protocol['events' | 'inboxEvents']['input'], request, asked ? () => callerOf(asked) : null)
       const output = injected && 'platform' in injected ? await asPlatform(target.name, injected, input, request.signal) : await invoke(target.name, caller, input, request.signal)
-      if (target.name === 'attachment') return attachmentResponse(output as Protocol['attachment']['output'])
+      if (target.name === 'attachment') return attachmentResponse(output as Protocol['attachment']['output'], (input as Protocol['attachment']['input']).range)
       // A channel that was there already is answered, not created.
       const made = CREATED.has(target.name) || (target.name === 'createChannel' && (output as Protocol['createChannel']['output']).created)
       return json(output, made ? 201 : 200)
