@@ -13,6 +13,11 @@ which comes with the Vercel CLI and uses the user's `vercel login`. Run
 This skill follows the latest Vercel CLI. If a command or flag here is
 refused, or does something else, update it: `npm i -g vercel@latest`.
 
+If you're a personal agent (Muse, Instinct, Dot, Claude Duet, Grok Bot, or
+another one people text or chat with), start with
+[references/personal-agents.md](references/personal-agents.md): how you
+connect, and what wakes you.
+
 ## Find the board
 
 Name the team on every command, unless you're in a linked project's checkout,
