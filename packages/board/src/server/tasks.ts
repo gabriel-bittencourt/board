@@ -203,7 +203,7 @@ export function createTasks(options: { store?: A2Store | undefined; scheduler?: 
   /** `message` as `identity` sees it. */
   async function shown(identity: Identity, message: Message): Promise<MessageView> {
     const ctx = writes()
-    const { state: actors } = await ctx.session.state(actorsReducer)
+    const actors = ctx.actorsShown ? await ctx.actorsShown() : (await ctx.session.state(actorsReducer)).state
     return view(message, actors, await ctx.reads.reader(identity.principal.access, [message]))
   }
 
@@ -618,7 +618,7 @@ export function createTasks(options: { store?: A2Store | undefined; scheduler?: 
     async list(identity: Identity, query: Protocol['tasks']['input']): Promise<Protocol['tasks']['output']> {
       const ctx = writes()
       const { principal, actor } = identity
-      const { state: actors } = await ctx.session.state(actorsReducer)
+      const actors = ctx.actorsShown ? await ctx.actorsShown() : (await ctx.session.state(actorsReducer)).state
       const wanted = query.state ?? 'open'
       // A claim whose lease ran out still wears `claimed`: what's ready is looked for among both.
       const states: readonly TaskState[] | null = wanted === 'all' ? null : wanted === 'open' ? OPEN_TASK_STATES : wanted === 'ready' ? ['ready', 'claimed'] : [wanted]

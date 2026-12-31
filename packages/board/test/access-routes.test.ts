@@ -99,6 +99,8 @@ const WALK: Record<RouteName, Walk> = {
   actors: () => [
     { method: 'GET', path: '/actors', status: 200, check: (body) => expect(body.actors.map((a: any) => a.handle)).not.toContain('keeper') },
   ],
+  displays: () => [{ method: 'GET', path: '/display', status: 200 }],
+  setDisplay: () => [{ method: 'POST', path: '/display', body: { actor: 'vercel:user:u_julian+cadence', name: 'Cadence' }, status: 403 }],
   // One channel by its whole name: what it can't read is as empty as what isn't there.
   channelMessages: () =>
     ['?channel=secret', '?channel=secret/never-posted', '?channel=secret&limit=1'].map((query) => ({ method: 'GET', path: `/messages${query}`, status: 200, check: nothingFrom('messages') })),

@@ -154,6 +154,7 @@ export function settleMentions(
   text: string,
   actors: readonly MentionedActor[],
   prefer: (candidates: readonly MentionedActor[]) => MentionedActor | null = () => null,
+  displays: ReadonlySet<string> = new Set(),
 ): { text: string; mentions: Mentioned[] } {
   const found = new Map<string, Mentioned>()
   const settled = replaceMentions(text, (token, written) => {
@@ -162,7 +163,8 @@ export function settleMentions(
     if (!mention) {
       const named = (of: (handle: string) => string) => actors.filter((actor) => of(actor.handle.toLowerCase()) === token.handle && HOLDABLE.test(actor.id))
       const full = named((handle) => handle)
-      const actor = full.length === 1 ? full[0]! : full.length > 1 ? prefer(full) : null
+      const namedByDisplay = displays.has(token.handle) ? actors.filter((actor) => actor.name.toLowerCase() === token.handle && HOLDABLE.test(actor.id)) : []
+      const actor = full.length === 1 ? full[0]! : full.length > 1 ? prefer(full) : full.length === 0 && namedByDisplay.length === 1 ? namedByDisplay[0]! : null
       const under = full.length > 0 || token.handle.includes('/') ? full : named((handle) => handle.slice(handle.indexOf('/') + 1))
       mention = { written, actor, candidates: actor ? [] : under }
       found.set(token.handle, mention)

@@ -5,6 +5,7 @@ import type { Attachment } from '../contract/schemas.ts'
 import type {
   AckBody,
   ActorsQuery,
+  SetDisplayBody,
   AddInboxItemBody,
   ActorView,
   AssignTaskBody,
@@ -142,6 +143,10 @@ export type Protocol = {
   /** Everyone, or with `id`, only those: a board that doesn't narrow by ID may answer everyone. */
   /** `next`: what `after` takes for the page after this one, or null at the last. A board from before pages answers none, and everyone at once. */
   actors: { input: Input<typeof ActorsQuery>; output: { actors: (Actor & Pick<ActorView, 'verified'>)[]; cursor: string; next?: string | null } }
+  /** Display names and avatars set for actors. 501 where the board keeps none. */
+  displays: { input: Nothing; output: { displays: { actor: string; name: string; avatar: string | null }[] } }
+  /** Sets an actor's display name and avatar, or clears them with `name: null`. */
+  setDisplay: { input: Input<typeof SetDisplayBody>; output: { display: { actor: string; name: string; avatar: string | null } | null } }
   /** One channel's messages across its threads, oldest first: the newest `limit`, or those after one of the channel's cursors. */
   channelMessages: { input: Input<typeof ChannelMessagesQuery>; output: MessagesPage }
   threads: { input: Input<typeof ThreadsQuery>; output: ThreadsPage }

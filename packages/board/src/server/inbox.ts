@@ -4,7 +4,7 @@ import type { Protocol } from '../api/protocol.ts'
 import { INBOX_LIMIT_DEFAULT, INBOX_LOOK_MAX, type FollowView, type InboxChange, type InboxEventView, type InboxItemView, type InboxReason, type InboxTaskNews } from '../api/routes.ts'
 import { followingSession, readersContract, readerSession, type ReaderEvent } from '../contract/contract.ts'
 import type { BoardEvent } from '../contract/events.ts'
-import { channelOfPost, pathNow, type Message } from '../contract/folds.ts'
+import { channelOfPost, pathNow, type ActorsState, type Message } from '../contract/folds.ts'
 import { mentionedActors, mentionTerm } from '../contract/mentions.ts'
 import { own, setOwn } from '../contract/own.ts'
 import { actorsReducer, assignedReducer } from '../contract/reducers.ts'
@@ -256,7 +256,7 @@ function olderAt(value: string): number {
  * their own (add, remove, read, snooze, follow) they append themselves.
  */
 export function createInbox(options: { store?: A2Store | undefined }) {
-  let bound: { session: BoardSession; reads: BoardReads; accessNow: (principal: Known) => Promise<Access | null>; actorAccess: (principal: Known) => Promise<Access | null> } | null = null
+  let bound: { session: BoardSession; reads: BoardReads; accessNow: (principal: Known) => Promise<Access | null>; actorAccess: (principal: Known) => Promise<Access | null>; actorsShown?: () => Promise<ActorsState> } | null = null
   const board = () => {
     if (!bound) throw new Error('inboxes used before the board bound them')
     return bound
@@ -566,7 +566,11 @@ export function createInbox(options: { store?: A2Store | undefined }) {
   }
 
   /** Who the board knows of now: who wrote a message is shown by it. */
-  const actorsNow = async () => (await board().session.state(actorsReducer)).state
+  const actorsNow = async () => {
+    const state = (await board().session.state(actorsReducer)).state
+    const shown = board().actorsShown
+    return shown ? shown() : state
+  }
 
   /**
    * An item as answered, with its thread's first message and its newest. `known` is who the board
@@ -676,7 +680,7 @@ export function createInbox(options: { store?: A2Store | undefined }) {
 
   return {
     server,
-    bind(binding: { session: BoardSession; reads: BoardReads; accessNow: (principal: Known) => Promise<Access | null>; actorAccess: (principal: Known) => Promise<Access | null> }) {
+    bind(binding: { session: BoardSession; reads: BoardReads; accessNow: (principal: Known) => Promise<Access | null>; actorAccess: (principal: Known) => Promise<Access | null>; actorsShown?: () => Promise<ActorsState> }) {
       bound = binding
     },
 

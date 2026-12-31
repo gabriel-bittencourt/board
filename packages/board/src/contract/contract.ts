@@ -388,6 +388,26 @@ export const schemasContract = contract({
 export type SchemasEvent = ContractEvent<typeof schemasContract.events>
 export const SCHEMAS_SESSION = 'schemas'
 
+/**
+ * Display names and avatars people set for actors, outside the board log: one session, `display`.
+ * An actor ID can be named before that actor has written.
+ */
+export const displayContract = contract({
+  name: 'board-display',
+  events: {
+    'display.set': z.object({
+      actor: ActorId,
+      name: z.string().min(1).max(32),
+      avatar: z.string().url().nullable(),
+      by: ActorId,
+    }),
+    'display.cleared': z.object({ actor: ActorId, by: ActorId }),
+  },
+})
+
+export type DisplayEvent = ContractEvent<typeof displayContract.events>
+export const DISPLAY_SESSION = 'display'
+
 /** Who reads: an actor's ID. */
 const Reader = ActorId
 /** An inbox item: a thread by its root, or with `message`, that one message by itself. */

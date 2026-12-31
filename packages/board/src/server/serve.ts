@@ -38,6 +38,7 @@ import {
   ChannelMessagesQuery,
   ChannelsQuery,
   ActorsQuery,
+  SetDisplayBody,
   CreateChannelBody,
   RenameChannelBody,
   Ref,
@@ -202,6 +203,10 @@ async function inputOf(name: Method, request: Request, url: URL, params: Record<
       return CreateChannelBody.parse(await body())
     case 'renameChannel':
       return RenameChannelBody.parse(await body())
+    case 'displays':
+      return {}
+    case 'setDisplay':
+      return SetDisplayBody.parse(await body())
     case 'schedule':
       return ScheduleBody.parse(await body())
     case 'updateSchedule':
@@ -540,7 +545,7 @@ export async function createServe(context: BoardContext): Promise<Serve> {
     // Platform users, whose handle is whatever their platform calls them: see `prefer` below.
     const external = new Set<string>()
     /** Every page of the actors a read names, as who a mention could name. */
-    const pages = async (query: { handle: string[]; bare?: string[] }) => {
+    const pages = async (query: { handle?: string[]; bare?: string[]; id?: string[]; limit?: number }) => {
       const found: MentionedActor[] = []
       for (let after: string | undefined; ; ) {
         const page = await backend.actors(caller, { ...query, limit: ACTORS_LIMIT_MAX, ...(after !== undefined ? { after } : {}) }, signal)
@@ -574,13 +579,20 @@ export async function createServe(context: BoardContext): Promise<Serve> {
       }
       const found = new Map<string, MentionedActor>()
       for (const actor of (await Promise.all([...new Set(handles.map((handle) => named.get(handle)!))])).flat()) if (!found.has(actor.id)) found.set(actor.id, actor)
+      // A display name is mentionable as `@Name` even when it isn't the handle: look those actors up by ID, never the list.
+      const displays = await backend.displays(caller, {}, signal).catch(() => ({ displays: [] as { actor: string; name: string }[] }))
+      const ids = displays.displays.filter((entry) => handles.includes(entry.name.toLowerCase())).map((entry) => entry.actor)
+      if (ids.length > 0) {
+        for (const actor of await allowed(pages({ id: ids }))) if (!found.has(actor.id)) found.set(actor.id, actor)
+      }
       return [...found.values()]
     }
     return async (text: string, thread: () => Promise<string | undefined>): Promise<{ text: string; mentions: Mentioned[] }> => {
       if (backend.settlesMentions || caller.origin.via?.kind === 'schedule' || !extractMentions(text).some((token) => token.kind === 'handle')) return { text, mentions: [] }
       const fitting = (settled: { text: string; mentions: Mentioned[] }) =>
         settled.text.length <= MESSAGE_TEXT_MAX || text.length > MESSAGE_TEXT_MAX ? settled : { text, mentions: settled.mentions.map(unsettled) }
-      const settled = settleMentions(text, await actors(text))
+      const displays = new Set((await backend.displays(caller, {}, signal).catch(() => ({ displays: [] }))).displays.map((entry) => entry.name.toLowerCase()))
+      const settled = settleMentions(text, await actors(text), () => null, displays)
       if (!settled.mentions.some((mention) => mention.candidates.length > 1)) return fitting(settled)
       const id = await thread()
       const writers = new Set<string>()
@@ -601,7 +613,7 @@ export async function createServe(context: BoardContext): Promise<Serve> {
           if (among.length === 1) return among[0]!
           const wrote = among.filter((actor) => writers.has(actor.id))
           return wrote.length === 1 ? wrote[0]! : null
-        }),
+        }, displays),
       )
     }
   }
