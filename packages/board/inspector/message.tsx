@@ -9,6 +9,7 @@ import * as board from './board.ts'
 import { setEditing, toast, useEditing } from './chrome.ts'
 import { displayEmoji } from './emoji.ts'
 import { LOGOS } from './logos.ts'
+import { mentions, protectMentions, restoreActorId } from './mentions.ts'
 import { Ago } from './nav.tsx'
 import { bodyParts, continues, isTask, schemaOf, sourcePlatform, type Groupable, type Pending, type ReplySummary, type State } from './store.ts'
 import { TaskLine } from './task.tsx'
@@ -37,14 +38,18 @@ export type RowOptions = {
   names?: Record<string, string>
 }
 
-// A mention is `@[actor-id]` or `@[email]`, as the board stores one: any other `@word` is text.
-// One left open is split off too, and is text: taken whole, a text of openers is read once.
-const MENTIONS = /((?<![\w@.-])@\[[^\]\s]+\]?)/g
-const MENTION = /^@\[([^\]\s]+)\]$/
-
 type MdNode = { type: string; value?: string; children?: MdNode[]; data?: unknown }
 
-/** Picks out the mentions in text, but not inside code or links: each reads as who it mentions, by `names`, or as it's written. */
+const mentionNode = (shown: string, named: string): MdNode => ({
+  type: 'mention',
+  value: shown,
+  data: { hName: 'span', hProperties: { className: ['mention'], title: named }, hChildren: [{ type: 'text', value: shown }] },
+})
+
+/**
+ * Picks out the mentions in text, but not inside code or links: each reads as who it mentions, by
+ * `names`, or as it's written. Actor IDs here have already had `@` protected, so GFM never split them.
+ */
 const remarkMentions = (names: Record<string, string>) => () => {
   const walk = (node: MdNode) => {
     if (!node.children || node.type === 'link' || node.type === 'inlineCode' || node.type === 'code') return
@@ -53,15 +58,20 @@ const remarkMentions = (names: Record<string, string>) => () => {
         walk(child)
         return [child]
       }
-      return (child.value ?? '')
-        .split(MENTIONS)
-        .filter(Boolean)
-        .map((part) => {
-          const named = MENTION.exec(part)?.[1]
-          if (named === undefined) return { type: 'text', value: part }
-          const shown = `@${names[named] ?? named}`
-          return { type: 'mention', value: shown, data: { hName: 'span', hProperties: { className: ['mention'], title: named }, hChildren: [{ type: 'text', value: shown }] } }
-        })
+      const value = child.value ?? ''
+      const found = mentions(value).filter(({ mention }) => mention.kind === 'actor')
+      if (found.length === 0) return [child]
+      const parts: MdNode[] = []
+      let at = 0
+      for (const { index, length, mention } of found) {
+        if (mention.kind !== 'actor') continue
+        const actor = restoreActorId(mention.actor)
+        if (index > at) parts.push({ type: 'text', value: value.slice(at, index) })
+        parts.push(mentionNode(`@${names[actor] ?? actor}`, actor))
+        at = index + length
+      }
+      if (at < value.length) parts.push({ type: 'text', value: value.slice(at) })
+      return parts
     })
   }
   return (tree: MdNode) => walk(tree)
@@ -81,11 +91,14 @@ const COMPONENTS = {
  * code, links. Raw HTML is dropped. Right-clicking it gives the browser's menu.
  */
 export const Text = memo(function Text({ text, edited = false, names = NO_NAMES }: { text: string; edited?: boolean; names?: Record<string, string> }) {
-  const plugins = useMemo(() => [remarkGfm, remarkBreaks, remarkMentions(names)], [names])
+  const plugins = useMemo(() => [remarkMentions(names), remarkGfm, remarkBreaks], [names])
+  // GFM's parser autolinks an email inside `@[actor-id]` before any remark plugin runs, which left
+  // Tailscale IDs (`tailscale:user:ada@example.com+claude`) and `@[email]` mentions as the stored token.
+  const source = useMemo(() => protectMentions(text), [text])
   return (
     <div className="text" {...nativeMenu}>
       <Markdown remarkPlugins={plugins} components={COMPONENTS} skipHtml>
-        {text}
+        {source}
       </Markdown>
       {edited && <span className="edited"> (edited)</span>}
     </div>
@@ -498,7 +511,7 @@ type Me = { actor: string; name: string; handle: string; profile: string | null;
  * Posts on their way, after `after` (the last message shown). Each is grouped
  * exactly as its message will be, so nothing moves when the board confirms it.
  */
-export function Pendings(props: { posts: Pending[]; me: Me; after?: MessageView; afterHasReplies?: boolean }) {
+export function Pendings(props: { posts: Pending[]; me: Me; after?: MessageView; afterHasReplies?: boolean; names?: Record<string, string> }) {
   const seen = (post: Pending): Groupable => ({ by: { actor: props.me.actor } as MessageView['by'], createdAt: post.createdAt, deleted: false, channel: post.channel, re: post.re })
   return (
     <>
@@ -506,14 +519,14 @@ export function Pendings(props: { posts: Pending[]; me: Me; after?: MessageView;
         const previous = i === 0 ? props.after : seen(props.posts[i - 1]!)
         // One to send later says when under its own header, so it never runs on from the row above.
         const continued = post.later === undefined && continues(previous, seen(post), i === 0 ? (props.afterHasReplies ?? false) : false)
-        return <PendingRow key={post.key} post={post} me={props.me} continued={continued} />
+        return <PendingRow key={post.key} post={post} me={props.me} continued={continued} {...(props.names ? { names: props.names } : {})} />
       })}
     </>
   )
 }
 
 /** A post on its way, or one that didn't make it. */
-export function PendingRow({ post, me, continued = false }: { post: Pending; me: Me; continued?: boolean }) {
+export function PendingRow({ post, me, continued = false, names }: { post: Pending; me: Me; continued?: boolean; names?: Record<string, string> }) {
   const status = post.later ? (post.error ? "didn't schedule" : 'scheduling…') : post.error ? "didn't send" : 'sending…'
   return (
     <div className={`message pending${continued ? ' continued' : ''}${post.error ? ' failed' : ''}`}>
@@ -538,7 +551,7 @@ export function PendingRow({ post, me, continued = false }: { post: Pending; me:
             )}
           </div>
         )}
-        {post.text && <Text text={post.text} />}
+        {post.text && <Text text={post.text} {...(names ? { names } : {})} />}
         {post.files && (
           <div className="attachments">
             {post.files.map((file, i) => (
