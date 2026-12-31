@@ -13,13 +13,16 @@ import { mentions, protectMentions, restoreActorId } from './mentions.ts'
 import { Ago } from './nav.tsx'
 import { bodyParts, continues, isTask, schemaOf, sourcePlatform, type Groupable, type Pending, type ReplySummary, type State } from './store.ts'
 import { TaskLine } from './task.tsx'
-import { authorName, capital, fileSize, shownName, timingWords } from './words.ts'
+import { authorName, capital, fileSize, shownName, timingWords, viaLine } from './words.ts'
 import { ContextMenuArea, EmojiPicker, fieldMenu, LabelEditor, Panel, Menu, MenuEmojiRow, MenuItem, MenuSeparator, nativeMenu, type KnownLabels } from './ui.tsx'
 
 const MENU_EMOJI = ['thumbs_up', 'heart', 'laugh', 'party', 'eyes', 'check']
 
 export type RowOptions = {
   me: string
+  /** The principal you write as, and the profile, for who may delete. */
+  principal?: string
+  profile?: string | null
   now: number
   known: KnownLabels
   /** Opens a message's thread; unset inside the thread itself. */
@@ -352,7 +355,7 @@ export function MessageRow({ m, options, continued = false }: { m: MessageView; 
   const row = useRef<HTMLDivElement>(null)
   const editing = useEditing() === m.id
   const name = authorName(m)
-  const mine = m.by.actor === options.me
+  const mine = m.by.actor === options.me || (options.profile == null && options.principal !== undefined && m.by.principal === options.principal)
   const reacted = (emoji: string) => (m.reactions[emoji] ?? []).includes(options.me)
   const toggle = (emoji: string) => void board.react(m.id, emoji, reacted(emoji))
   const replies = m.re === null ? options.summary?.(m) : undefined
@@ -379,6 +382,11 @@ export function MessageRow({ m, options, continued = false }: { m: MessageView; 
           <MenuItem danger onClick={() => confirm(`Delete #${m.id}? It's removed on Slack and GitHub too.`) && void board.remove(m.id)}>
             Delete message
           </MenuItem>
+          {m.re === null && (
+            <MenuItem danger onClick={() => confirm(`Delete this thread and its replies?`) && void board.removeThread(m.id)}>
+              Delete thread
+            </MenuItem>
+          )}
         </>
       )}
     </>
@@ -408,7 +416,7 @@ export function MessageRow({ m, options, continued = false }: { m: MessageView; 
         <div className="body">
           {!continued && (
             <div className="meta-line">
-              <span className="author" {...nativeMenu}>
+              <span className="author" title={m.author ? viaLine(m.author) : undefined} {...nativeMenu}>
                 {name}
               </span>
               {options.context?.(m)}

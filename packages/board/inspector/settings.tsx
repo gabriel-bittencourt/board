@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import type { SourceEvent } from '@vercel/board'
 import * as board from './board.ts'
 import { Access } from './grants.tsx'
+import { Agents } from './agents.tsx'
 import { Ago, here, Link, SECTIONS, type Section, type Where } from './nav.tsx'
 import { Schemas } from './schemas.tsx'
 import { nameOf, type State, type Viewer } from './store.ts'
@@ -38,6 +39,7 @@ export function Settings(props: { state: State; viewer: Viewer; now: number; lea
       <ActionsSlot.Provider value={slot}>
         <div className="page">
           {section === 'access' && <Access state={state} viewer={viewer} where={props.where} />}
+          {section === 'agents' && <Agents state={state} viewer={viewer} />}
           {section === 'schemas' && <Schemas state={state} viewer={viewer} selected={props.open} />}
           {section === 'schedules' && <Schedules state={state} viewer={viewer} now={props.now} all={props.where.params.get('show') === 'all'} />}
           {section === 'watchers' && <Watchers state={state} />}

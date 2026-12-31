@@ -195,7 +195,7 @@ export function Ago({ iso, prefix = '' }: { iso: string; prefix?: string }) {
 }
 
 /** The sections of the board's settings, each a tab at `/settings/<section>`. */
-export const SECTIONS = ['access', 'schemas', 'schedules', 'watchers', 'sync'] as const
+export const SECTIONS = ['access', 'agents', 'schemas', 'schedules', 'watchers', 'sync'] as const
 export type Section = (typeof SECTIONS)[number]
 
 /**

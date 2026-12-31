@@ -40,7 +40,7 @@ describe("the board's views in the sidebar", () => {
     // As yourself, the row at the foot is your name alone. As a profile, it says so.
     const as = (html: string) => html.match(/<span class="as grow">([^<]+)/)?.[1]
     expect(as(sidebar(ADA))).toBe('Ada')
-    expect(as(sidebar({ ...ADA, actor: 'local:user:ada+claude', name: 'claude', profile: 'claude', via: { name: 'Ada', environment: null } }))).toBe('As claude via Ada')
+    expect(as(sidebar({ ...ADA, actor: 'local:user:ada+claude', name: 'claude', profile: 'claude', via: { name: 'Ada', environment: null } }))).toBe('As claude')
   })
 })
 

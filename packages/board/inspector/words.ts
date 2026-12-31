@@ -6,11 +6,16 @@ import { replaceMentions } from './mentions.ts'
 
 type Named = { name: string; via?: { name: string; environment: string | null } | undefined }
 
-/** An actor as people see it: `claude via julian`, `Malte via www (preview)`, or just a name. */
-export function shownName(actor: Named): string {
-  if (!actor.via) return actor.name
+/** Who an actor acts through, for a hover: `via julian`, `via www (preview)`. */
+export function viaLine(actor: Named): string | undefined {
+  if (!actor.via) return undefined
   const { name, environment } = actor.via
-  return `${actor.name} via ${name}${environment !== null && environment !== 'production' ? ` (${environment})` : ''}`
+  return `via ${name}${environment !== null && environment !== 'production' ? ` (${environment})` : ''}`
+}
+
+/** An actor as people see it: the display name, never the `via` line (that stays on hover). */
+export function shownName(actor: Named): string {
+  return actor.name
 }
 
 /** A message's author as people see them, or their ID when the board says nothing more. */

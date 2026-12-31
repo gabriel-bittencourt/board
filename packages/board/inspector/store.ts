@@ -395,7 +395,9 @@ export function applyEvent(state: State, event: BoardEventView): State {
   // A channel under another path, with what's loaded of it: its messages say the new one, at the version each had.
   if (event.type === 'channel.renamed') next = renamed(next, event.payload.from, event.payload.to)
   if (event.type === 'actor.seen') {
-    const { actor, kind, handle, name, avatar, via, platform } = event.payload
+    const { actor, kind, handle, via, platform } = event.payload
+    const name = event.actor?.name ?? event.payload.name
+    const avatar = event.actor?.avatar ?? event.payload.avatar
     next = { ...next, actors: { ...next.actors, [actor]: { kind: kind === 'profile' ? 'agent' : kind, handle, name, avatar, ...(via ? { via } : {}), ...(platform ? { platform } : {}) } } }
   }
   // The stream comes in order, so the last event's cursor is where to resume.
@@ -699,7 +701,7 @@ export function mentionables(state: State): Mentionable[] {
   if (!list) {
     list = Object.entries(state.actors)
       .filter(([id, actor]) => typable(actor.handle) && /^[^\]\s]+$/.test(id))
-      .map(([id, actor]) => ({ id, handle: actor.handle, name: shownName(actor), avatar: actor.avatar }))
+      .map(([id, actor]) => ({ id, handle: actor.handle, name: actor.name, avatar: actor.avatar }))
       .sort((a, b) => a.handle.localeCompare(b.handle) || a.id.localeCompare(b.id))
     MENTIONABLE.set(state.actors, list)
   }
