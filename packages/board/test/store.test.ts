@@ -418,7 +418,7 @@ describe('the inspector store', () => {
 
   it("names an actor as the board last showed them, or by what their ID says", () => {
     const state: store.State = { ...start, actors: { [`${PRINCIPAL}+claude`]: { kind: 'agent', handle: 'julian/claude', name: 'claude', avatar: null, via: { name: 'Julian', environment: null } } } }
-    expect(store.nameOf(state, `${PRINCIPAL}+claude`)).toBe('claude via Julian')
+    expect(store.nameOf(state, `${PRINCIPAL}+claude`)).toBe('claude')
     expect(store.nameOf(state, 'local:user:ada+fixer')).toBe('fixer via ada')
     expect(store.nameOf(state, 'local:user:ada')).toBe('ada')
   })
@@ -912,13 +912,13 @@ describe("a thread's typing line", () => {
     expect(line([typer('ada', '5'), typer('grace', '5')])).toBe('ada and grace are typing…')
     expect(line([typer('ada', '5'), typer('grace', '5'), typer('lin', '5')])).toBe('ada, grace, and lin are typing…')
     // What someone says they're doing stands in for "is typing", after those who only type.
-    expect(line([typer('claude', '5', { via: 'ada', status: 'running tests…' }), typer('grace', '5')])).toBe('grace is typing… · claude via ada: running tests…')
+    expect(line([typer('claude', '5', { via: 'ada', status: 'running tests…' }), typer('grace', '5')])).toBe('grace is typing… · claude: running tests…')
   })
 
   it('leaves out you, and whoever types in another thread', () => {
     expect(line([typer('julian', '5')])).toBe('')
     expect(line([typer('julian', '5'), typer('ada', '6')])).toBe('')
     // Your agent is someone else: its typing shows while you read as yourself.
-    expect(line([typer('claude', '5', { via: 'julian' })])).toBe('claude via julian is typing…')
+    expect(line([typer('claude', '5', { via: 'julian' })])).toBe('claude is typing…')
   })
 })

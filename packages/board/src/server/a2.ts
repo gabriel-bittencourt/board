@@ -8,6 +8,7 @@ import { BOARD_SESSION, type BoardEvent, type BoardEvents } from '../contract/ev
 import { createTrust } from './trust.ts'
 import { createRenames, StaleAccess } from './renames.ts'
 import { createSchemas } from './schemas.ts'
+import { applyDisplays, createDisplay } from './display.ts'
 import type { ExternalAuthor, Link, Origin } from '../contract/external.ts'
 import { actorsReducer } from '../contract/reducers.ts'
 import { type Actor, type ActorsState, type ExternalCopy, type Message } from '../contract/folds.ts'
@@ -365,6 +366,9 @@ function build(options: A2Options, binding: BoardBinding) {
   })
   // The schema registry, in a session of its own beside the board's.
   const schemaRegistry = createSchemas({ store: log })
+  const displayRegistry = createDisplay({ store: log })
+  const actorsShown = async (actors: ActorsState) => applyDisplays(actors, await displayRegistry.read())
+  writes.actorsShown = async () => actorsShown((await session.state(actorsReducer)).state)
   const inboxes = inboxServer.session(INBOXES_SESSION)
   /** The inboxes this instance knows have an `inbox.opened`, so most pushes write nothing more. */
   const opened = new Set<string>()
@@ -373,7 +377,7 @@ function build(options: A2Options, binding: BoardBinding) {
   // posts as its creator, through board(), so the middleware sees it.
   schedules.bind({ writes, accessNow: binding.accessNow, send: async (identity, origin, input) => sendAs(identity, origin, input) })
   tasks.bind({ writes })
-  inbox.bind({ session, reads, accessNow: (principal) => binding.accessNow(principal), actorAccess: (principal) => binding.actorAccess(principal) })
+  inbox.bind({ session, reads, accessNow: (principal) => binding.accessNow(principal), actorAccess: (principal) => binding.actorAccess(principal), actorsShown: writes.actorsShown })
   watchers.bind({ reads })
 
   /**
@@ -568,8 +572,8 @@ function build(options: A2Options, binding: BoardBinding) {
         principal: principal.id,
         kind: actor.kind,
         handle: actor.handle,
-        name: actor.name,
-        avatar: inherits ? avatarAbove((await session.state(actorsReducer)).state, actor.id) : actor.avatar,
+        name: (await displayRegistry.read()).byActor[actor.id]?.name ?? actor.name,
+        avatar: (await displayRegistry.read()).byActor[actor.id]?.avatar ?? (inherits ? avatarAbove((await session.state(actorsReducer)).state, actor.id) : actor.avatar),
         profile: author.profile,
         ...(actor.via ? { via: { ...actor.via } } : {}),
         expiresAt: principal.expiresAt?.toISOString() ?? null,
@@ -619,16 +623,18 @@ function build(options: A2Options, binding: BoardBinding) {
       const page = wanted
         ? actorsPage(actorDirectory([...wanted].flatMap((id) => (Object.hasOwn(state.byId, id) ? [state.byId[id]!] : []))), { prefix, after, limit, named: true, ...(shown ? { shown } : {}) })
         : actorsPage(directory, { prefix, after, limit, ...(shown ? { shown } : {}) })
+      const displays = await displayRegistry.read()
       const actors = page.actors.map((found) => {
         const { host: _host, via: _via, ...a } = found
         const via = viaOfRecord(found)
-        return { ...a, ...(via ? { via } : {}), ...(verifiedRecord(found) ? { verified: true as const } : {}) }
+        const display = displays.byActor[found.id]
+        return { ...a, ...(display ? { name: display.name, avatar: display.avatar ?? a.avatar } : {}), ...(via ? { via } : {}), ...(verifiedRecord(found) ? { verified: true as const } : {}) }
       })
       return { actors, cursor: ref(index), next: page.next }
     },
     async channelMessages(caller, query) {
       const { principal } = (await identityOf(caller))
-      const { state: actors } = await session.state(actorsReducer)
+      const actors = await actorsShown((await session.state(actorsReducer)).state)
       const { filter, through } = await readable({ channel: { path: query.channel, subtree: false } }, principal.access)
       const limit = query.limit ?? 50
       const { messages, position } = await reads.messages(filter, {
@@ -643,7 +649,7 @@ function build(options: A2Options, binding: BoardBinding) {
     },
     async threads(caller, query) {
       const { principal, actor } = (await identityOf(caller))
-      const { state: actors } = await session.state(actorsReducer)
+      const actors = await actorsShown((await session.state(actorsReducer)).state)
       const { filter, through } = await readable(toMessageFilter(query, { me: { id: actor.id, handle: actor.handle }, actors, access: principal.access }), principal.access)
       const { threads, position, older } = await reads.threads(filter, {
         ...(query.after !== undefined ? { after: cursorAt(query.after) } : {}),
@@ -662,7 +668,8 @@ function build(options: A2Options, binding: BoardBinding) {
       const at = await messageAt(id)
       const message = await reads.message(at, signal)
       if (!message || !principal.access.readable(message.channel)) throw notFound(`message not found: #${at}`, 'message_not_found')
-      const [{ messages, cursor }, { state: actors }] = await Promise.all([reads.thread(message.re ?? message.id, signal), session.state(actorsReducer)])
+      const [{ messages, cursor }, rawActors] = await Promise.all([reads.thread(message.re ?? message.id, signal), session.state(actorsReducer)])
+      const actors = await actorsShown(rawActors.state)
       const [root, ...all] = messages
       // The replies after one of its messages, the first `limit` of them; or with no message, the newest.
       const afterAt = after === undefined ? undefined : await messageAt(after)
@@ -856,6 +863,8 @@ function build(options: A2Options, binding: BoardBinding) {
     schemas: async () => schemaRegistry.schemas(),
     schema: async (_caller, input) => schemaRegistry.schema(input),
     createSchema: async (caller, body) => schemaRegistry.createSchema(await identityOf(caller), body),
+    displays: async () => displayRegistry.list(),
+    setDisplay: async (caller, body) => displayRegistry.set(await identityOf(caller), body, (await session.state(actorsReducer)).state),
     async upload(caller, { data, name, type }) {
       const { principal } = (await identityOf(caller))
       // A file is no use until a post or an import carries it, so uploading needs `post` or `sync` somewhere.
@@ -941,7 +950,7 @@ function build(options: A2Options, binding: BoardBinding) {
     async events(caller, query, signal) {
       const { principal, actor } = (await identityOf(caller))
       const after = query.after !== undefined ? cursorAt(query.after) : undefined
-      const { state: actors } = await session.state(actorsReducer)
+      const actors = await actorsShown((await session.state(actorsReducer)).state)
       const feed = { session, reads, after, filters: query, all: query.all ?? false, me: { id: actor.id, handle: actor.handle }, actors, access: principal.access }
       const { events, cursor } = query.last !== undefined ? await lastFeed(feed, query.last, signal) : await pollFeed(feed, (query.wait ?? 0) * 1000, signal)
       return { events, cursor: ref(cursor) }

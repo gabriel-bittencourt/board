@@ -257,7 +257,7 @@ export async function boot() {
     (feed) => set((s) => ({ ...s, live: feed === 'live' ? 'live' : 'reconnecting' })),
   ).catch((error) => toast(`Live updates stopped: ${said(error)}`))
   // Who's who, for the names of a task's owner and holder; and the open tasks, for their count.
-  void everyActor().then((actors) => set((s) => ({ ...s, actors: { ...Object.fromEntries(actors.map((actor) => [actor.id, actor])), ...s.actors } })), () => {})
+  void everyActor().then((actors) => set((s) => ({ ...s, actors: { ...s.actors, ...Object.fromEntries(actors.map((actor) => [actor.id, actor])) } })), () => {})
   void loadSchemas()
   void loadSchedules()
   void loadSyncs()
@@ -817,6 +817,18 @@ export const edit = (id: string, text: string) => change(id, { kind: 'edit', tex
 
 export const remove = (id: string) => change(id, { kind: 'delete' }, () => team.delete(id))
 
+/** Soft-deletes a thread: its root and every reply the board lets you delete. */
+export async function removeThread(id: string) {
+  try {
+    const thread = await team.thread(id)
+    for (const reply of thread.replies) if (!reply.deleted) await team.delete(reply.id).catch(() => {})
+    await team.delete(thread.message.id)
+    set((s) => store.merge(s, [{ ...thread.message, deleted: true, text: '' }, ...thread.replies.map((reply) => ({ ...reply, deleted: true, text: '' }))]))
+  } catch (error) {
+    toast(said(error))
+  }
+}
+
 export const label = (id: string, put: Record<string, string>, unset: string[]) =>
   change(id, { kind: 'label', set: put, unset }, () => setLabels(id, put, unset))
 
@@ -1082,6 +1094,21 @@ export async function registerSchema(input: SchemaInput): Promise<string | null>
 }
 
 // --- access: who is let in, and what each may do ---------------------------------------------
+
+export async function loadDisplays() {
+  return team.displays()
+}
+
+export async function saveDisplay(input: { actor: string; name: string | null; avatar?: string | null }): Promise<string | null> {
+  try {
+    await team.setDisplay(input)
+    const actors = await everyActor()
+    set((s) => ({ ...s, actors: { ...s.actors, ...Object.fromEntries(actors.map((actor) => [actor.id, actor])) } }))
+    return null
+  } catch (error) {
+    return said(error)
+  }
+}
 
 /** The board's grants. Listing them needs `manage` at `*`: for anyone else the board says so, and the page shows that. */
 export async function loadGrants() {

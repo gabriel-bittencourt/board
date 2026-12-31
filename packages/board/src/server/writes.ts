@@ -47,6 +47,8 @@ export type WriteContext = {
   grants?: {
     rename(identity: Identity, rename: Renaming, index: number, events: Events): ReturnType<BoardSession['append']>
   }
+  /** Actors as people see them, with display names applied. */
+  actorsShown?: () => Promise<ActorsState>
 }
 
 
@@ -300,7 +302,7 @@ async function replayOf(ctx: WriteContext, input: PostInput, place: { channel: s
 export async function landedFor(ctx: WriteContext, identity: Identity, landed: Message): Promise<MessageView | null> {
   if (!sameAuthor(landed.by, identity.author)) return null
   const { access } = identity.principal
-  const { state: actors } = await ctx.session.state(actorsReducer)
+  const actors = ctx.actorsShown ? await ctx.actorsShown() : (await ctx.session.state(actorsReducer)).state
   if (access.readable(landed.channel)) return view(landed, actors, await readerFor(ctx, access, landed))
   // A post written by a caller that could read isn't its to replay, as `authorizeOwn` holds.
   if (!landed.blind) return null
@@ -386,7 +388,8 @@ async function commitPost(
   const folded: MessagesState = { byId: {}, replies: {} }
   for (const row of [...rows].sort((a, b) => a.index - b.index)) foldMessages(folded, row as BoardEvent)
   const message = folded.byId[posted.index]!
-  return shownTo(view(message, knownWith(actors, identity, seen), await readerFor(ctx, identity.principal.access, message)), identity.principal.access, sent)
+  const known = ctx.actorsShown ? await ctx.actorsShown() : knownWith(actors, identity, seen)
+  return shownTo(view(message, known, await readerFor(ctx, identity.principal.access, message)), identity.principal.access, sent)
 }
 
 /**
@@ -486,7 +489,7 @@ export async function writeRoots(
   const folded: MessagesState = { byId: {}, replies: {} }
   const ordered = [...rows].sort((a, b) => a.index - b.index)
   for (const row of ordered) foldMessages(folded, row as BoardEvent)
-  const known = knownWith(actors, identity, seen)
+  const known = ctx.actorsShown ? await ctx.actorsShown() : knownWith(actors, identity, seen)
   const posted = ordered.filter((row) => row.type === 'message.posted')
   return Promise.all(
     posted.map(async (row, at) => {

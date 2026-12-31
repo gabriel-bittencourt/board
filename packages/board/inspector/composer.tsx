@@ -108,7 +108,7 @@ export function Composer(props: {
       {
         char: '@',
         pattern: HANDLE_CHARS,
-        items: props.people.map((who) => ({ value: who.id, label: who.handle })),
+        items: props.people.map((who) => ({ value: who.id, label: who.name })),
         filter: (item, typed) => mentionRank(people.get(item.value) ?? { handle: item.label ?? '', name: '' }, typed),
       },
     ],
@@ -296,7 +296,7 @@ export function Composer(props: {
           }}
           onSelect={(id) => {
             const who = people.get(id)
-            if (who) picked.current[who.handle.toLowerCase()] = who.id
+            if (who) picked.current[who.name.toLowerCase()] = who.id
           }}
         >
           <TriggerMenuInput
@@ -322,10 +322,10 @@ export function Composer(props: {
                   (list.items as TriggerMenuDataItem[]).map((item) => {
                     const who = people.get(item.value)
                     return who ? (
-                      <TriggerMenuItem key={who.id} className="item" value={who.id} label={who.handle}>
+                      <TriggerMenuItem key={who.id} className="item" value={who.id} label={who.name}>
                         <Avatar name={who.name} url={who.avatar} size={18} />
                         <span className="name">{who.name}</span>
-                        <span className="hint">@{who.handle}</span>
+                        <span className="hint">@{who.name}</span>
                       </TriggerMenuItem>
                     ) : null
                   })

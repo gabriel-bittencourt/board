@@ -1015,6 +1015,11 @@ export function createBoardClient(options: ClientOptions) {
     revokeGrant: (id: string, options: GrantWriteOptions = {}) => call<{ revoked: boolean }>('POST', `/grants/${path(id)}/revoke`, { body: goAhead(options) }),
     /** Every schema: the built-ins, then the board's own, by name and version. */
     schemas: async () => (await call<{ schemas: SchemaView[] }>('GET', '/schemas')).schemas,
+    /** Display names and avatars set for actors. 501 where the board keeps none. */
+    displays: async () => (await call<{ displays: { actor: string; name: string; avatar: string | null }[] }>('GET', '/display')).displays,
+    /** Sets an actor's display name and avatar, or clears them with `name: null`. */
+    setDisplay: (input: { actor: string; name: string | null; avatar?: string | null }) =>
+      call<{ display: { actor: string; name: string; avatar: string | null } | null }>('POST', '/display', { body: input }),
     /** One schema version, by its ID: `sandbox@1`. */
     schema: async (id: string) => (await call<{ schema: SchemaView }>('GET', `/schemas/${path(id)}`)).schema,
     /**

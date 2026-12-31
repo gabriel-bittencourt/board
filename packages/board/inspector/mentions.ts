@@ -25,7 +25,7 @@ function proseOnly(text: string): string {
 }
 
 /** Each mention in `text`, in the order it's written, with where it is. */
-function mentions(text: string): { index: number; length: number; mention: Mention }[] {
+export function mentions(text: string): { index: number; length: number; mention: Mention }[] {
   const prose = proseOnly(text)
   const found: { index: number; length: number; mention: Mention }[] = []
   for (const match of prose.matchAll(EXACT)) if (match[2]) found.push({ index: match.index, length: match[0].length, mention: { kind: 'actor', actor: match[1]! } })
@@ -33,6 +33,18 @@ function mentions(text: string): { index: number; length: number; mention: Menti
     found.push({ index: match.index, length: match[0].length, mention: { kind: 'handle', handle: match[1]!.toLowerCase() } })
   return found.sort((a, b) => a.index - b.index)
 }
+
+/**
+ * `@[actor-id]` with each `@` in the ID written as a fullwidth one, so GFM's parser doesn't turn an
+ * email in the ID into a mailto and split the mention. Code is left alone.
+ */
+const FULLWIDTH_AT = '\uFF20'
+export function protectMentions(text: string): string {
+  return replaceMentions(text, (mention) => (mention.kind === 'actor' && mention.actor.includes('@') ? `@[${mention.actor.replaceAll('@', FULLWIDTH_AT)}]` : null))
+}
+
+/** An actor ID as `protectMentions` wrote it, with its `@` restored. */
+export const restoreActorId = (id: string): string => id.replaceAll(FULLWIDTH_AT, '@')
 
 /** Rewrites each mention in `text` with `replace`, which also gets it as written; one it answers null for stays as written. */
 export function replaceMentions(text: string, replace: (mention: Mention, written: string) => string | null): string {

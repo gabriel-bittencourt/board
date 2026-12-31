@@ -73,7 +73,7 @@ export function ThreadPane(props: {
   const scheduled = threadSchedules(state, id)
   const platforms = Object.fromEntries((state.discovery?.sync ?? []).map((entry) => [entry.key, entry.platform]))
   const names = namesOf(state)
-  const options: RowOptions = { me: state.me!.actor, now: props.now, known: props.known, platforms, schemas: state.schemas, names }
+  const options: RowOptions = { me: state.me!.actor, principal: state.me!.principal, profile: state.me!.profile, now: props.now, known: props.known, platforms, schemas: state.schemas, names }
   const projectors = props.projectors ?? NO_PROJECTORS
   const editingId = useEditing()
   // Stabilize the layout while an inline edit is active so a live reprojection
@@ -362,7 +362,7 @@ export function ThreadPane(props: {
             ) : (
               <Messages messages={t.replies} now={props.now} options={options} after={t.root} newFrom={newFrom === t.replies[0]?.id ? null : newFrom} />
             )}
-            <Pendings posts={t.pending} me={state.me!} after={t.replies.at(-1)} />
+            <Pendings posts={t.pending} me={state.me!} after={t.replies.at(-1)} {...(options.names ? { names: options.names } : {})} />
           </>
         )}
       </Feed>

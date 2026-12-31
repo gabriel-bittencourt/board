@@ -115,7 +115,7 @@ describe('who an `@` offers to mention', () => {
       { id: 'vercel:user:u_ada', handle: 'ada', name: 'Ada', avatar: null },
       { id: 'slack:T1:U_julian', handle: 'julian', name: 'Julian B', avatar: null },
       { id: 'vercel:user:u_julian', handle: 'julian', name: 'Julian', avatar: 'https://example.com/julian.png' },
-      { id: 'vercel:user:u_julian+claude', handle: 'julian/claude', name: 'claude via Julian', avatar: null },
+      { id: 'vercel:user:u_julian+claude', handle: 'julian/claude', name: 'claude', avatar: null },
     ])
   })
 

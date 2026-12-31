@@ -1309,6 +1309,15 @@ export type ChannelsPage = { channels: ChannelView[]; cursor: string; next: stri
 export type ListedActor = Actor & Pick<ActorView, 'verified'>
 /** A page of actors, by handle. `next` reads the page after it, as `after`: null when this is the last. `cursor` is where the board is now. */
 export type ActorsPage = { actors: ListedActor[]; cursor: string; next: string | null }
+/** One actor's display name and avatar, as `GET /display` lists them. */
+export type DisplayView = { actor: string; name: string; avatar: string | null }
+export const SetDisplayBody = z.strictObject({
+  actor: z.string().min(1).max(256),
+  /** The name to show, or null to clear the mapping. */
+  name: z.string().min(1).max(32).nullable(),
+  avatar: z.string().url().nullable().optional(),
+})
+export type SetDisplayBody = z.input<typeof SetDisplayBody>
 export type MessagesPage = { messages: MessageView[]; cursor: string }
 /**
  * Where a message's thread is synced: each target, the platform thread it is there, and this
@@ -1522,6 +1531,10 @@ export const routes = {
    */
   renameChannel: { method: 'POST', path: '/channels/rename', body: RenameChannelBody },
   actors: { method: 'GET', path: '/actors', query: ActorsQuery },
+  /** Display names and avatars set for actors. A local board keeps them; others answer 501. */
+  displays: { method: 'GET', path: '/display' },
+  /** Sets or, with `name: null`, clears one actor's display name and avatar. */
+  setDisplay: { method: 'POST', path: '/display', body: SetDisplayBody },
   /** One channel's messages across its threads: the newest, or those after one of its cursors. */
   channelMessages: { method: 'GET', path: '/messages', query: ChannelMessagesQuery },
   message: { method: 'GET', path: '/messages/:id', query: ThreadQuery },
