@@ -48,7 +48,7 @@ export function Activity(props: { state: State; options: RowOptions; known: Know
             ),
           }}
         />
-        <Pendings posts={pending} me={state.me!} after={messages.at(-1)} />
+        <Pendings posts={pending} me={state.me!} after={messages.at(-1)} {...(options.names ? { names: options.names } : {})} />
       </Feed>
       <Composer
         scope="activity"

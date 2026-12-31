@@ -362,7 +362,7 @@ export function ThreadPane(props: {
             ) : (
               <Messages messages={t.replies} now={props.now} options={options} after={t.root} newFrom={newFrom === t.replies[0]?.id ? null : newFrom} />
             )}
-            <Pendings posts={t.pending} me={state.me!} after={t.replies.at(-1)} />
+            <Pendings posts={t.pending} me={state.me!} after={t.replies.at(-1)} {...(options.names ? { names: options.names } : {})} />
           </>
         )}
       </Feed>

@@ -60,7 +60,7 @@ export function Channel(props: { channel: string; state: State; options: RowOpti
           <p className="empty">{loading ? 'Loading…' : filtering(filter) ? 'Nothing matches these filters' : 'No messages yet: say something'}</p>
         )}
         <Messages messages={roots} now={options.now} options={{ ...options, summary: (m) => summaries.get(m.id) }} {...(listed ? { at: activeAt } : {})} />
-        <Pendings posts={pending} me={state.me!} after={roots.at(-1)} afterHasReplies={(summaries.get(roots.at(-1)?.id ?? '')?.count ?? 0) > 0} />
+        <Pendings posts={pending} me={state.me!} after={roots.at(-1)} afterHasReplies={(summaries.get(roots.at(-1)?.id ?? '')?.count ?? 0) > 0} {...(options.names ? { names: options.names } : {})} />
       </Feed>
       <Composer
         scope={`channel:${channel}`}

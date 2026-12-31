@@ -6,7 +6,7 @@ import { Composer } from './composer.tsx'
 import { describe } from './filters.tsx'
 import { Pendings } from './message.tsx'
 import { Ago, here, Link, navigate, useTypeToFocus, type Where } from './nav.tsx'
-import { isTask, mentionables, nameOf, placesUnder, stateNow, tasks, type State, type TaskFilter, type TaskRoot } from './store.ts'
+import { isTask, mentionables, nameOf, namesOf, placesUnder, stateNow, tasks, type State, type TaskFilter, type TaskRoot } from './store.ts'
 import { Lease, Needs, StateMark, useLapse } from './task.tsx'
 import { Header, nativeMenu, Panel, Suggest, type KnownLabels } from './ui.tsx'
 import { capital, firstLine } from './words.ts'
@@ -111,7 +111,7 @@ export function Tasks(props: { state: State; now: number; lead: ReactNode; where
             ))}
           </div>
         )}
-        <Pendings posts={pending} me={state.me!} />
+        <Pendings posts={pending} me={state.me!} names={namesOf(state)} />
         {more && (
           <button
             className="clear more"
